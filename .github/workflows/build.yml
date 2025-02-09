@@ -1,29 +1,42 @@
-name: Build android package
+name: Build Android Package
 
 on:
-  push:
-    branches: [ con-wrappers ]
-  pull_request:
-    branches: [ con-wrappers ]
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-20.04
 
     steps:
-    - uses: actions/checkout@v2
-    - name: Build
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '8'
+
+    - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt install -y make openjdk-8-jdk openjdk-8-jre ant-contrib python3-requests python3-pip
-        sudo pip3 install websocket-client
+        sudo apt-get install -y make ant-contrib python3-requests python3-pip
+        pip3 install --user websocket-client
+
+    - name: Download tools and source code
+      run: |
         git clone --depth 1 https://gitlab.com/LostGamer/ndk-binaries
         git clone --depth 1 https://gitlab.com/LostGamer/android-sdk
         git clone --depth 1 https://github.com/nillerusr/srcsdk
         cd srcsdk
-        git submodule init && git submodule update
-        cd ../
-        DEPLOY_BRANCH=srceng-old-port COMMIT=$(git rev-parse HEAD) scripts/workflow.sh
+        git submodule update --init --recursive
+
+    - name: Build package
+      run: |
+        set -e
+        export DEPLOY_BRANCH=srceng-old-port
+        export COMMIT=$(git rev-parse HEAD)
+        scripts/workflow.sh
 
     - name: Upload files
       shell: bash
@@ -31,6 +44,7 @@ jobs:
         DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
         GH_TOKEN: ${{ secrets.API_GITHUB_TOKEN }}
       run: |
-        DEPLOY_BRANCH=srceng-old-port scripts/upload-to-github.sh bin/srceng-debug.apk version
-        CHANNEL_ID=801092155090927626 python3 scripts/send-to-discord.py "Commits history: https://github.com/nillerusr/srceng-android/commits/con-wrappers\nBuild: https://github.com/nillerusr/srceng-deploy/\nBuild finished at: $(date +%Y-%m-%d-%H:%M)"
-
+        set -e
+        export BUILD_TIMESTAMP=$(date +%Y-%m-%d-%H:%M)
+        scripts/upload-to-github.sh bin/srceng-debug.apk version
+        CHANNEL_ID=801092155090927626 python3 scripts/send-to-discord.py "Commits history: https://github.com/nillerusr/srceng-android/commits/con-wrappers\nBuild: https://github.com/nillerusr/srceng-deploy/\nBuild finished at: $BUILD_TIMESTAMP"
